@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VERIDEX — Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/dashboard.css" />
+    <link rel="stylesheet" href="css/pages.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
+  </head>
+  <body data-page="dashboard">
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <a href="dashboard.html" class="brand-link">
+            <img src="assets/icons/shield-veridex.svg" alt="VERIDEX" class="brand-logo" />
+            <span class="brand-name">VERIDEX</span>
+          </a>
+
+          <nav class="nav-links" id="primaryNav" aria-label="Primary navigation">
+            <a href="dashboard.html" class="nav-link active">Dashboard</a>
+            <a href="kyc.html" class="nav-link">KYC Verification</a>
+            <a href="forensic_analysis.html" class="nav-link">Document Analysis</a>
+            <a href="reports.html" class="nav-link">Reports</a>
+          </nav>
+
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span class="topbar-date" id="liveDateLabel"></span>
+            <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Menu">Menu</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="page-main">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Welcome to <span class="accent">VERIDEX</span></h1>
+            <p class="page-subtitle">AI-Powered Digital Identity Forensic Intelligence</p>
+            <div class="title-bar"></div>
+          </div>
+        </div>
+
+        <!-- 4 KPI Cards (10 Total: 4 Low, 4 Medium, 2 High) -->
+        <section class="kpi-grid" aria-label="Summary counts">
+          <div class="vx-card kpi-card">
+            <div class="kpi-icon cyan">10</div>
+            <div>
+              <p class="kpi-label">Total Analyses</p>
+              <p class="kpi-value tabular-nums" id="kpiTotal">10</p>
+            </div>
+          </div>
+          <div class="vx-card kpi-card">
+            <div class="kpi-icon green">✓</div>
+            <div>
+              <p class="kpi-label">Low Risk</p>
+              <p class="kpi-value tabular-nums" id="kpiLow">4</p>
+            </div>
+          </div>
+          <div class="vx-card kpi-card">
+            <div class="kpi-icon amber">!</div>
+            <div>
+              <p class="kpi-label">Medium Risk</p>
+              <p class="kpi-value tabular-nums" id="kpiMedium">4</p>
+            </div>
+          </div>
+          <div class="vx-card kpi-card">
+            <div class="kpi-icon red">✕</div>
+            <div>
+              <p class="kpi-label">High Risk</p>
+              <p class="kpi-value tabular-nums" id="kpiHigh">2</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Risk Distribution + Recent Analysis Reports -->
+        <section class="dash-middle-grid">
+          <div class="vx-card">
+            <div class="card-header-row">
+              <div class="card-title">
+                <span class="icon">◔</span>
+                <h2>Risk Distribution</h2>
+              </div>
+            </div>
+            <div class="donut-wrap">
+              <div class="donut-box">
+                <svg viewBox="0 0 120 120" style="width:100%;height:100%;transform:rotate(-90deg);">
+                  <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(30,41,59,0.75)" stroke-width="15"></circle>
+                  <circle id="arcLow" cx="60" cy="60" r="46" fill="none" stroke="#10b981" stroke-width="15"></circle>
+                  <circle id="arcMedium" cx="60" cy="60" r="46" fill="none" stroke="#f59e0b" stroke-width="15"></circle>
+                  <circle id="arcHigh" cx="60" cy="60" r="46" fill="none" stroke="#ef4444" stroke-width="15"></circle>
+                </svg>
+                <div class="donut-center">
+                  <span class="donut-center-num tabular-nums" id="donutTotal">10</span>
+                  <span class="donut-center-label">Total</span>
+                </div>
+              </div>
+
+              <div class="donut-legend">
+                <div class="legend-item">
+                  <span class="legend-label"><span class="legend-dot" style="background:#10b981;"></span>Low Risk</span>
+                  <span class="mono tabular-nums" id="pctLow">40%</span>
+                </div>
+                <div class="legend-item">
+                  <span class="legend-label"><span class="legend-dot" style="background:#f59e0b;"></span>Medium Risk</span>
+                  <span class="mono tabular-nums" id="pctMedium">40%</span>
+                </div>
+                <div class="legend-item">
+                  <span class="legend-label"><span class="legend-dot" style="background:#ef4444;"></span>High Risk</span>
+                  <span class="mono tabular-nums" id="pctHigh">20%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="vx-card">
+            <div class="card-header-row">
+              <div class="card-title">
+                <span class="icon">▤</span>
+                <h2>Recent Analysis Reports</h2>
+              </div>
+              <a href="reports.html" class="btn-secondary">View All →</a>
+            </div>
+
+            <div class="vx-table-wrap">
+              <table class="vx-table">
+                <thead>
+                  <tr>
+                    <th>Report ID</th>
+                    <th>Document Name</th>
+                    <th>Date &amp; Time</th>
+                    <th>Risk Level</th>
+                    <th style="text-align:right;">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="recentReportsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Quick Access (Document Analysis, KYC Verification, Reports) -->
+        <section class="vx-card">
+          <div class="card-header-row">
+            <div class="card-title">
+              <span class="icon">⚡</span>
+              <h2>Quick Access</h2>
+            </div>
+          </div>
+
+          <div class="quick-grid">
+            <a href="kyc.html" class="quick-card">
+              <div class="quick-card-left">
+                <div class="kpi-icon cyan">✓</div>
+                <div>
+                  <p class="quick-title">KYC Verification</p>
+                  <p class="quick-desc">Upload &amp; validate identity cards</p>
+                </div>
+              </div>
+              <span style="color:#19d3ff;">→</span>
+            </a>
+
+            <a href="forensic_analysis.html" class="quick-card">
+              <div class="quick-card-left">
+                <div class="kpi-icon cyan">↑</div>
+                <div>
+                  <p class="quick-title">Document Analysis</p>
+                  <p class="quick-desc">Upload &amp; examine documents</p>
+                </div>
+              </div>
+              <span style="color:#19d3ff;">→</span>
+            </a>
+
+            <a href="reports.html" class="quick-card">
+              <div class="quick-card-left">
+                <div class="kpi-icon cyan">📄</div>
+                <div>
+                  <p class="quick-title">Reports</p>
+                  <p class="quick-desc">Browse &amp; download reports</p>
+                </div>
+              </div>
+              <span style="color:#19d3ff;">→</span>
+            </a>
+          </div>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <div class="footer-inner">
+          <span>AI-Powered Digital Identity Forensic Intelligence</span>
+        </div>
+      </footer>
+    </div>
+
+    <script src="javascript/main.js"></script>
+    <script src="javascript/dashboard.js"></script>
+  </body>
+</html>
