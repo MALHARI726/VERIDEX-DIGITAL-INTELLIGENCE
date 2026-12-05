@@ -61,4 +61,3 @@ def inspect_metadata(image_path: str) -> Dict[str, object]:
         "app_device": app_device,
         "warnings": warnings,
     }
-
