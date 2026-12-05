@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.pyo
+venv/
+.venv/
+.env
+database/*.db
+database/*.sqlite
+uploads/*
+!uploads/.gitkeep
+derived/*
+!derived/.gitkeep
+generated_reports/*
+!generated_reports/.gitkeep
+*.log
+.DS_Store
+Thumbs.db

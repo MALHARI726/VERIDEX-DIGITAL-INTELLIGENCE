@@ -6,25 +6,37 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from flask import Flask, send_from_directory
+from flask import Flask, abort, jsonify, send_from_directory
 
 import config
+from backend.routes.comparison import comparison_bp
 from backend.routes.dashboard import dashboard_bp
 from backend.routes.forensic_analysis import forensic_bp
 from backend.routes.kyc import kyc_bp
 from backend.routes.reports import reports_bp
 from backend.services.document_service import ensure_directories_and_db
+from backend.services.upload_service import UploadValidationError
 
 
 def create_app() -> Flask:
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = config.MAX_CONTENT_LENGTH
+    app.config["MAX_FORM_MEMORY_SIZE"] = 2 * 1024 * 1024
 
     ensure_directories_and_db()
+
+    @app.errorhandler(UploadValidationError)
+    def handle_upload_validation_error(error):
+        return jsonify({"error": str(error)}), 400
+
+    @app.errorhandler(413)
+    def handle_request_too_large(_error):
+        return jsonify({"error": "Upload exceeds the 20 MB file size limit."}), 413
 
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(kyc_bp)
     app.register_blueprint(forensic_bp)
+    app.register_blueprint(comparison_bp)
     app.register_blueprint(reports_bp)
 
     @app.route("/")
@@ -37,7 +49,7 @@ def create_app() -> Flask:
         target = os.path.join(config.FRONTEND_DIR, filename)
         if os.path.isfile(target):
             return send_from_directory(config.FRONTEND_DIR, filename)
-        return send_from_directory(config.FRONTEND_DIR, "dashboard.html")
+        abort(404)
 
     @app.route("/demo_data/<path:filename>")
     def serve_demo_data(filename: str):

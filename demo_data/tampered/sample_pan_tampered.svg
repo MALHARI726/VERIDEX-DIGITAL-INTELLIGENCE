@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
-  <rect width="640" height="400" rx="16" fill="#fff7ed" stroke="#ef4444" stroke-width="3" />
-  <rect width="640" height="58" fill="#1e293b" />
-  <text x="24" y="36" fill="#f87171" font-family="sans-serif" font-size="18" font-weight="bold">DEMO PAN — TAMPERED SPECIMEN</text>
-  <rect x="28" y="88" width="132" height="164" rx="8" fill="#fee2e2" stroke="#ef4444" />
-  <text x="184" y="122" fill="#0f172a" font-family="sans-serif" font-size="22" font-weight="bold">Neha Kulkarni</text>
-  <text x="184" y="156" fill="#475569" font-family="monospace" font-size="16">DOB: 03/12/1991</text>
-  <text x="184" y="210" fill="#b91c1c" font-family="monospace" font-size="24" font-weight="bold">BTPPK9412M</text>
-</svg>

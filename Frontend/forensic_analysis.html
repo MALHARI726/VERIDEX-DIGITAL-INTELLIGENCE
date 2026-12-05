@@ -25,8 +25,9 @@
 
           <nav class="nav-links" id="primaryNav" aria-label="Primary navigation">
             <a href="dashboard.html" class="nav-link">Dashboard</a>
-            <a href="kyc.html" class="nav-link">KYC Verification</a>
+            <a href="kyc.html" class="nav-link">KYC &amp; Verification</a>
             <a href="forensic_analysis.html" class="nav-link active">Document Analysis</a>
+<a href="document_comparison.html" class="nav-link">Document Comparison</a>
             <a href="reports.html" class="nav-link">Reports</a>
           </nav>
 
@@ -42,18 +43,18 @@
           <div>
             <h1 class="page-title">Document <span class="accent">Analysis</span></h1>
             <p class="page-subtitle">
-              Add a document or select one of the demo options below, then click Check Forensic Analysis to inspect results.
+              Upload an identity document or choose one of the Indian demo cards to check text, photo edits, file details, and risk level on one page.
             </p>
             <div class="title-bar"></div>
           </div>
 
           <div id="forensicResultActions" class="hidden" style="display:flex;gap:10px;flex-wrap:wrap;">
-            <button type="button" id="forensicDownloadBtn" class="btn-primary">Download PDF Report</button>
-            <button type="button" id="forensicBackToAddBtn" class="btn-secondary">Add Another Document</button>
+            <button type="button" id="forensicDownloadBtn" class="btn-primary">↓ Download PDF Report</button>
+            <button type="button" id="forensicBackToAddBtn" class="btn-secondary">↻ Check Another Document</button>
           </div>
         </div>
 
-        <!-- Step 1: Add Document Entry Screen + Demo Options below + Check Forensic Analysis CTA -->
+        <!-- Step 1: Add Document Entry Screen + Demo Options -->
         <section id="forensicAddStage" class="kyc-center-wrap">
           <div class="vx-card">
             <input type="file" id="forensicFileInput" accept="image/*,.pdf" class="hidden" />
@@ -64,7 +65,7 @@
                   Add document here, or click to browse
                 </p>
                 <p style="margin-top:6px;font-size:12px;color:#94a3b8;">
-                  Supports JPG, PNG, WebP, or PDF · Select a file or pick an option below
+                  Supports JPG, PNG, WebP, or PDF · Select a file or pick a demo card below
                 </p>
               </div>
               <div id="forensicLoadedPreview" class="upload-preview-row hidden">
@@ -82,7 +83,7 @@
 
             <div class="action-bar">
               <span style="font-size:12px;color:#94a3b8;" id="forensicStatusHint">
-                Add a document or select one of the 3 demo options below
+                Add a document or select one of the demo options below
               </span>
               <div style="display:flex;align-items:center;gap:10px;">
                 <button type="button" id="forensicClearBtn" class="btn-secondary hidden">Clear</button>
@@ -96,7 +97,7 @@
           <div class="vx-card">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
               <h2 style="font-size:13px;font-weight:600;color:#ffffff;">
-                Demo Options (1 High · 1 Medium · 1 Low)
+                Demo Indian Identity Options (1 High · 1 Medium · 1 Low Risk)
               </h2>
               <span style="font-size:11px;color:#94a3b8;">Click to select a document</span>
             </div>
@@ -104,7 +105,12 @@
           </div>
         </section>
 
-        <!-- Step 2: 4-Quadrant Analysis Result (Opened on Check Forensic Analysis) -->
+        <div id="forensicLoadingBar" class="loading-banner hidden">
+          <div class="spinner"></div>
+          <span>Running preprocessing, OCR, ELA heatmap, metadata, and portrait checks…</span>
+        </div>
+
+        <!-- Step 2: 4-Quadrant Analysis Result -->
         <section class="forensic-quad-grid hidden" id="forensicQuadGrid"></section>
       </main>
 

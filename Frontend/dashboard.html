@@ -26,8 +26,9 @@
 
           <nav class="nav-links" id="primaryNav" aria-label="Primary navigation">
             <a href="dashboard.html" class="nav-link active">Dashboard</a>
-            <a href="kyc.html" class="nav-link">KYC Verification</a>
+            <a href="kyc.html" class="nav-link">KYC &amp; Verification</a>
             <a href="forensic_analysis.html" class="nav-link">Document Analysis</a>
+<a href="document_comparison.html" class="nav-link">Document Comparison</a>
             <a href="reports.html" class="nav-link">Reports</a>
           </nav>
 
@@ -47,7 +48,7 @@
           </div>
         </div>
 
-        <!-- 4 KPI Cards (10 Total: 4 Low, 4 Medium, 2 High) -->
+        <!-- 4 KPI Cards -->
         <section class="kpi-grid" aria-label="Summary counts">
           <div class="vx-card kpi-card">
             <div class="kpi-icon cyan">10</div>
@@ -115,6 +116,8 @@
                   <span class="legend-label"><span class="legend-dot" style="background:#ef4444;"></span>High Risk</span>
                   <span class="mono tabular-nums" id="pctHigh">20%</span>
                 </div>
+                <div class="legend-item" style="margin-top:4px;padding-top:10px;border-top:1px solid #162d4e;">
+</div>
               </div>
             </div>
           </div>
@@ -145,7 +148,7 @@
           </div>
         </section>
 
-        <!-- Quick Access (Document Analysis, KYC Verification, Reports) -->
+        <!-- Quick Access -->
         <section class="vx-card">
           <div class="card-header-row">
             <div class="card-title">
@@ -159,8 +162,8 @@
               <div class="quick-card-left">
                 <div class="kpi-icon cyan">✓</div>
                 <div>
-                  <p class="quick-title">KYC Verification</p>
-                  <p class="quick-desc">Upload &amp; validate identity cards</p>
+                  <p class="quick-title">KYC &amp; Verification</p>
+                  <p class="quick-desc">Validate ID fields &amp; OCR</p>
                 </div>
               </div>
               <span style="color:#19d3ff;">→</span>
@@ -171,7 +174,17 @@
                 <div class="kpi-icon cyan">↑</div>
                 <div>
                   <p class="quick-title">Document Analysis</p>
-                  <p class="quick-desc">Upload &amp; examine documents</p>
+                  <p class="quick-desc">Add document &amp; check forensics</p>
+                </div>
+              </div>
+              <span style="color:#19d3ff;">→</span>
+            </a>
+<a href="document_comparison.html" class="quick-card">
+              <div class="quick-card-left">
+                <div class="kpi-icon cyan">⇄</div>
+                <div>
+                  <p class="quick-title">Document Comparison</p>
+                  <p class="quick-desc">Side-by-side diff &amp; portrait check</p>
                 </div>
               </div>
               <span style="color:#19d3ff;">→</span>
@@ -182,7 +195,7 @@
                 <div class="kpi-icon cyan">📄</div>
                 <div>
                   <p class="quick-title">Reports</p>
-                  <p class="quick-desc">Browse &amp; download reports</p>
+                  <p class="quick-desc">Browse &amp; download PDFs</p>
                 </div>
               </div>
               <span style="color:#19d3ff;">→</span>

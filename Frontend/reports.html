@@ -25,8 +25,9 @@
 
           <nav class="nav-links" id="primaryNav" aria-label="Primary navigation">
             <a href="dashboard.html" class="nav-link">Dashboard</a>
-            <a href="kyc.html" class="nav-link">KYC Verification</a>
+            <a href="kyc.html" class="nav-link">KYC &amp; Verification</a>
             <a href="forensic_analysis.html" class="nav-link">Document Analysis</a>
+<a href="document_comparison.html" class="nav-link">Document Comparison</a>
             <a href="reports.html" class="nav-link active">Reports</a>
           </nav>
 
@@ -42,7 +43,7 @@
           <div>
             <h1 class="page-title">Forensic <span class="accent">Reports</span></h1>
             <p class="page-subtitle" id="reportsSubtitle">
-              Browse, filter, inspect, and download completed SQLite-backed forensic analysis reports (2 High · 4 Medium · 4 Low).
+              Browse, filter, inspect, and download completed SQLite-backed forensic analysis reports as PDF files.
             </p>
             <div class="title-bar"></div>
           </div>
@@ -59,6 +60,11 @@
               placeholder="Search by document name or report ID..."
             />
           </div>
+
+          <select id="reportsCategorySelect" class="vx-select" aria-label="Filter by investigation type">
+            <option value="all">Forensic &amp; KYC Reports</option>
+            <option value="cmp">Document Comparisons</option>
+          </select>
 
           <select id="reportsRiskSelect" class="vx-select" aria-label="Filter by risk level">
             <option value="All">All Risk Levels</option>

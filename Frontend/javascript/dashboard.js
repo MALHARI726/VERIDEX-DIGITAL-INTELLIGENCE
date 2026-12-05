@@ -1,10 +1,11 @@
 (function () {
   async function initDashboard() {
     const V = window.VERIDEX;
+    let data = {};
     let records = [];
     try {
       const resp = await fetch('/api/dashboard');
-      const data = await resp.json();
+      data = await resp.json();
       records = data.records || [];
     } catch (err) {
       console.error('Failed to load dashboard data:', err);
@@ -30,7 +31,11 @@
     document.getElementById('pctMedium').textContent = `${medPct}%`;
     document.getElementById('pctHigh').textContent = `${highPct}%`;
 
-    // Donut geometry (r=46 -> C = 289.03)
+    const qrCmpEl = document.getElementById('qrCompareCount');
+    if (qrCmpEl) {
+      qrCmpEl.textContent = `${Number(data.qrChecks || 0)} / ${Number(data.comparisons || 0)}`;
+    }
+
     const c = 2 * Math.PI * 46;
     const lowArc = (low / denom) * c;
     const medArc = (medium / denom) * c;

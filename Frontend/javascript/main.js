@@ -152,26 +152,61 @@
     `;
   }
 
+  const DEMO_URL_LOOKUP = {
+    'demo_aadhaar_clean.png': 'demo_data/genuine/demo_aadhaar_clean.png',
+    'demo_pan_card.png': 'demo_data/genuine/demo_pan_card.png',
+    'demo_driving_licence.png': 'demo_data/genuine/demo_driving_licence.png',
+    'demo_voter_clean.png': 'demo_data/genuine/demo_voter_clean.png',
+    'sample_pan_tampered.jpg': 'demo_data/tampered/sample_pan_tampered.jpg',
+    'sample_voter_details_edited.jpg': 'demo_data/tampered/sample_voter_details_edited.jpg',
+    'sample_dl_face_swapped.jpg': 'demo_data/tampered/sample_dl_face_swapped.jpg',
+    'demo_aadhaar_edited.jpg': 'demo_data/sample_documents/demo_aadhaar_edited.jpg',
+    'sample_pan_recompressed.jpg': 'demo_data/sample_documents/sample_pan_recompressed.jpg',
+    'demo_aadhaar_qr.png': 'demo_data/sample_documents/demo_aadhaar_qr.png',
+  };
+
   function renderSpecimenHtml(record, mode) {
     const activeMode = mode || 'original';
+    const docName = record.documentName || record.fileName || '';
+    const derivedUrl =
+      activeMode === 'heatmap' && record.heatmapUrl
+        ? record.heatmapUrl
+        : activeMode === 'contrast' && record.contrastUrl
+          ? record.contrastUrl
+          : activeMode === 'areas' && record.areasUrl
+            ? record.areasUrl
+            : null;
     const resolvedUploadUrl =
+      derivedUrl ||
       record.customImageUrl ||
-      (record.templateKind === 'upload' && /\.(png|jpe?g|webp|gif)$/i.test(record.documentName || '')
-        ? `uploads/documents/${encodeURIComponent(record.documentName)}`
+      record.imageUrl ||
+      record.previewUrl ||
+      DEMO_URL_LOOKUP[docName] ||
+      (record.templateKind === 'upload' && /\.(png|jpe?g|webp|gif)$/i.test(docName)
+        ? `uploads/documents/${encodeURIComponent(docName)}`
         : null);
     if (resolvedUploadUrl) {
+      const rawSrc = String(resolvedUploadUrl);
+      const isHttp = typeof window !== 'undefined' && /^https?:/i.test(window.location.protocol);
+      const cleanSrc = /^(https?:|blob:|data:)/i.test(rawSrc)
+        ? rawSrc
+        : isHttp
+          ? rawSrc.startsWith('/')
+            ? rawSrc
+            : `/${rawSrc}`
+          : rawSrc.replace(/^\//, '');
       const filterStyle =
-        activeMode === 'contrast'
+        !derivedUrl && activeMode === 'contrast'
           ? 'filter:grayscale(100%) contrast(155%);'
-          : activeMode === 'heatmap'
+          : !derivedUrl && activeMode === 'heatmap'
             ? 'filter:hue-rotate(180deg) contrast(130%) saturate(155%);'
             : '';
       return `
         <div class="specimen-card" style="background:#040d1d;">
-          <img src="${escapeHtml(resolvedUploadUrl)}" alt="${escapeHtml(record.documentName)}" style="width:100%;height:100%;object-fit:cover;${filterStyle}" />
+          <img src="${escapeHtml(cleanSrc)}" alt="${escapeHtml(docName)}" style="width:100%;height:100%;object-fit:contain;${filterStyle}" />
           ${
-            activeMode === 'areas'
-              ? '<div class="specimen-overlay-areas"><div style="position:absolute;left:10%;top:22%;width:24%;height:48%;border:2px solid #22d3ee;"></div><div style="position:absolute;left:38%;top:26%;width:48%;height:42%;border:2px solid #34d399;"></div></div>'
+            !derivedUrl && activeMode === 'areas'
+              ? '<div class="specimen-overlay-areas"><div style="position:absolute;left:6%;top:22%;width:21%;height:46%;border:2px solid #10b981;"></div><div style="position:absolute;left:28%;top:23%;width:44%;height:56%;border:2px solid ' + (record.tampered ? '#ef4444' : '#22d3ee') + ';"></div><div style="position:absolute;left:73%;top:23%;width:22%;height:42%;border:2px solid #10b981;"></div></div>'
               : ''
           }
         </div>

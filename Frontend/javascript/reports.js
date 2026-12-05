@@ -1,12 +1,17 @@
 (function () {
   let allReports = [];
+  let cmpHistory = [];
   let selectedId = null;
   let activeTab = 'summary';
+  let activeCategory = 'all';
 
   async function initReports() {
     const V = window.VERIDEX;
     try {
-      allReports = await V.fetchReports();
+      const resp = await fetch('/api/reports');
+      const data = await resp.json();
+      allReports = data.reports || [];
+      cmpHistory = data.comparisonHistory || [];
     } catch (err) {
       console.error('Failed to load reports:', err);
       allReports = [];
@@ -22,9 +27,16 @@
 
     document.getElementById('reportsSearchInput').addEventListener('input', renderReports);
     document.getElementById('reportsRiskSelect').addEventListener('change', renderReports);
+    document.getElementById('reportsCategorySelect').addEventListener('change', function () {
+      activeCategory = this.value || 'all';
+      selectedId = null;
+      renderReports();
+    });
     document.getElementById('reportsResetBtn').addEventListener('click', function () {
       document.getElementById('reportsSearchInput').value = '';
       document.getElementById('reportsRiskSelect').value = 'All';
+      document.getElementById('reportsCategorySelect').value = 'all';
+      activeCategory = 'all';
       renderReports();
     });
 
@@ -32,6 +44,11 @@
   }
 
   function renderReports() {
+    if (activeCategory === 'cmp') {
+      renderCmpList();
+      return;
+    }
+
     const V = window.VERIDEX;
     const query = (document.getElementById('reportsSearchInput').value || '').trim().toLowerCase();
     const risk = document.getElementById('reportsRiskSelect').value || 'All';
@@ -50,6 +67,9 @@
     if (!filtered.length) {
       listPane.innerHTML = '<div class="vx-card" style="text-align:center;font-size:12px;color:#94a3b8;">No matching reports found.</div>';
     } else {
+      if (!selectedId || !filtered.some((r) => r.id === selectedId)) {
+        selectedId = filtered[0].id;
+      }
       listPane.innerHTML = filtered
         .map((item) => {
           const isSelected = item.id === selectedId;
@@ -82,6 +102,56 @@
       null;
 
     renderDetailPane(activeRecord);
+  }
+
+  function renderCmpList() {
+    const V = window.VERIDEX;
+    const listPane = document.getElementById('reportsListPane');
+    const detailPane = document.getElementById('reportsDetailPane');
+    if (!cmpHistory.length) {
+      listPane.innerHTML = '<div class="vx-card" style="text-align:center;font-size:12px;color:#94a3b8;">No document comparisons saved yet. Run one on Document Comparison.</div>';
+      detailPane.innerHTML = '<p style="font-size:13px;color:#94a3b8;">Run a Document Comparison to inspect and download its PDF here.</p>';
+      return;
+    }
+    if (!selectedId || !cmpHistory.some((c) => c.id === selectedId)) selectedId = cmpHistory[0].id;
+    listPane.innerHTML = cmpHistory
+      .map((c) => `
+        <button type="button" class="report-item-btn ${c.id === selectedId ? 'active' : ''}" data-cmp-id="${V.escapeHtml(c.id)}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:12px;font-weight:600;color:#ffffff;">${V.escapeHtml(c.doc1.name)} vs ${V.escapeHtml(c.doc2.name)}</span>
+            ${V.riskBadgeHtml(c.overall_score >= 85 ? 'Low' : c.overall_score >= 55 ? 'Medium' : 'High', `${c.overall_score}%`)}
+          </div>
+          <p style="margin-top:4px;font-size:12px;color:#94a3b8;">${V.escapeHtml(c.status_label)} · ${V.escapeHtml(c.id)}</p>
+        </button>
+      `)
+      .join('');
+    listPane.querySelectorAll('[data-cmp-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedId = btn.getAttribute('data-cmp-id');
+        renderCmpList();
+      });
+    });
+
+    const cur = cmpHistory.find((c) => c.id === selectedId) || cmpHistory[0];
+    const p = cur.portrait || {};
+    detailPane.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div>
+          <h2 style="font-size:17px;font-weight:700;color:#ffffff;">${V.escapeHtml(cur.doc1.name)} vs ${V.escapeHtml(cur.doc2.name)}</h2>
+          <p class="mono" style="margin-top:4px;font-size:12px;color:#94a3b8;">Comparison ID: ${V.escapeHtml(cur.id)} · ${V.escapeHtml(cur.created_at || '')}</p>
+        </div>
+        <a href="/api/comparison/${encodeURIComponent(cur.id)}/download" class="btn-primary">↓ Download Comparison PDF</a>
+      </div>
+      <div class="kv-list">
+        <div class="kv-row"><span class="kv-key">Overall Similarity</span><span class="kv-val mono">${cur.overall_score}%</span></div>
+        <div class="kv-row"><span class="kv-key">Text Match</span><span class="kv-val mono">${cur.text_match_pct}%</span></div>
+        <div class="kv-row"><span class="kv-key">Visual Match</span><span class="kv-val mono">${cur.visual_match_pct}%</span></div>
+        <div class="kv-row"><span class="kv-key">Portrait Match</span><span class="kv-val mono">${p.similarity_pct != null ? `${p.similarity_pct}%` : 'N/A'}</span></div>
+      </div>
+      <ul class="reason-list" style="margin-top:14px;">
+        ${(cur.findings || []).map((f) => `<li class="reason-item"><span class="reason-dot medium"></span><span>${V.escapeHtml(f)}</span></li>`).join('')}
+      </ul>
+    `;
   }
 
   function renderDetailPane(rec) {
@@ -213,7 +283,7 @@
         </div>
         <div style="display:flex;align-items:center;gap:10px;">
           ${V.riskBadgeHtml(rec.riskLevel, `${rec.riskLevel} Risk`)}
-          <button type="button" id="downloadReportBtn" class="btn-primary">Download PDF Report</button>
+          <button type="button" id="downloadReportBtn" class="btn-primary">↓ Download PDF Report</button>
         </div>
       </div>
 

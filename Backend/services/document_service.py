@@ -7,6 +7,29 @@ from typing import Dict, List, Optional
 import config
 
 
+DEMO_IMAGE_PATH_MAP: Dict[str, str] = {
+    "demo_aadhaar_clean.png": "/demo_data/genuine/demo_aadhaar_clean.png",
+    "demo_pan_card.png": "/demo_data/genuine/demo_pan_card.png",
+    "demo_driving_licence.png": "/demo_data/genuine/demo_driving_licence.png",
+    "demo_voter_clean.png": "/demo_data/genuine/demo_voter_clean.png",
+    "sample_pan_tampered.jpg": "/demo_data/tampered/sample_pan_tampered.jpg",
+    "sample_voter_details_edited.jpg": "/demo_data/tampered/sample_voter_details_edited.jpg",
+    "sample_dl_face_swapped.jpg": "/demo_data/tampered/sample_dl_face_swapped.jpg",
+    "demo_aadhaar_edited.jpg": "/demo_data/sample_documents/demo_aadhaar_edited.jpg",
+    "sample_pan_recompressed.jpg": "/demo_data/sample_documents/sample_pan_recompressed.jpg",
+    "demo_aadhaar_qr.png": "/demo_data/sample_documents/demo_aadhaar_qr.png",
+}
+
+
+def resolve_demo_disk_path(filename: str) -> Optional[str]:
+    base = os.path.basename(filename or "")
+    for directory in (config.DEMO_GENUINE_DIR, config.DEMO_TAMPERED_DIR, config.DEMO_SAMPLE_DIR):
+        candidate = os.path.join(directory, base)
+        if os.path.isfile(candidate):
+            return candidate
+    return None
+
+
 def get_connection() -> sqlite3.Connection:
     os.makedirs(os.path.dirname(config.DATABASE_PATH), exist_ok=True)
     conn = sqlite3.connect(config.DATABASE_PATH)
@@ -21,6 +44,8 @@ def ensure_directories_and_db() -> None:
         config.DERIVED_PREVIEWS_DIR,
         config.DERIVED_HEATMAPS_DIR,
         config.DERIVED_ANNOTATED_DIR,
+            config.DERIVED_COMPARE_DIR,
+        config.DERIVED_PORTRAITS_DIR,
         config.DEMO_GENUINE_DIR,
         config.DEMO_TAMPERED_DIR,
         config.DEMO_SAMPLE_DIR,
@@ -67,13 +92,38 @@ def ensure_directories_and_db() -> None:
                 next_step TEXT NOT NULL,
                 warnings_json TEXT NOT NULL,
                 recommendations_json TEXT NOT NULL,
-                checks_json TEXT NOT NULL
+                checks_json TEXT NOT NULL,
+                extra_json TEXT NOT NULL DEFAULT '{}'
             )
             """
         )
+
+        # Upgrade existing table if extra_json column is missing
+        cols = [r["name"] for r in conn.execute("PRAGMA table_info(verification_reports)").fetchall()]
+        if "extra_json" not in cols:
+            conn.execute("ALTER TABLE verification_reports ADD COLUMN extra_json TEXT NOT NULL DEFAULT '{}'")
+
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS document_comparisons (
+                id TEXT PRIMARY KEY,
+                doc1_name TEXT NOT NULL,
+                doc2_name TEXT NOT NULL,
+                overall_score INTEGER NOT NULL,
+                text_match_pct REAL NOT NULL,
+                visual_match_pct REAL NOT NULL,
+                portrait_match_pct REAL,
+                status_label TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+
         count = conn.execute("SELECT COUNT(*) FROM verification_reports").fetchone()[0]
         stale = conn.execute(
-            "SELECT COUNT(*) FROM verification_reports WHERE sequence <= 10 AND issuing_authority LIKE '%Demo%'"
+            "SELECT COUNT(*) FROM verification_reports WHERE sequence <= 10 AND (issuing_authority LIKE '%Demo%' OR document_name = 'demo_pan_verified.png')"
         ).fetchone()[0]
         if count == 0 or stale > 0:
             conn.execute("DELETE FROM verification_reports WHERE sequence <= 10")
@@ -82,19 +132,19 @@ def ensure_directories_and_db() -> None:
 
 
 def _seed_demo_records(conn: sqlite3.Connection) -> None:
-    """Seed exactly 10 realistic identity cases: 2 High, 4 Medium, 4 Low risk."""
+    """Seed 10 synthetic Indian ID demo cases across Aadhaar, PAN, Driving Licence, and Voter ID."""
     now = datetime.now()
     seed_rows = [
-        (10, "demo_aadhaar_clean.png", "Rohan Sharma", "22/04/1994", "Male", "Aadhaar Card", "5914  3028  7741", "Flat 302, Shanti Residency, 100 Feet Rd, Indiranagar, Bengaluru, Karnataka 560038", "Unique Identification Authority of India (UIDAI)", "KYC", "Low", 8, "Verified", 0, "17:20:38", "4.12 sec", "96.4%", "PNG", "248.2 KB", "1024 x 640 px", "Created: 2026:11:20 09:14:22 | Original Capture", "Canon CanoScan LiDE 400 · 300 DPI", "3410.18", "1.8", 0, "aadhaar", 0, 0, "Rajesh Sharma"),
-        (9, "sample_voter_details_edited.jpg", "Vikram Patel", "11/09/1988", "Male", "Voter ID", "XLP4829104", "22, Gulmohar Park, CG Road, Navrangpura, Ahmedabad, Gujarat 380009", "Election Commission of India", "Forensic", "High", 86, "Flagged", 0, "17:16:23", "6.84 sec", "74.2%", "JPEG", "164.7 KB", "960 x 600 px", "Created: Not available | Modified: 2026:11:19 19:08:44", "Editing app detected: GIMP 2.10.36 (Linux)", "1980.40", "14.6", 3, "voter", 1, 0, "Harish Patel"),
-        (8, "sample_pan_tampered.jpg", "Neha Kulkarni", "03/12/1991", "Female", "PAN Card", "BTPPK9412M", "14/2, Prabhat Lane, Paud Road, Kothrud, Pune, Maharashtra 411038", "Income Tax Department, Govt. of India", "Forensic", "High", 91, "Flagged", 0, "17:16:17", "7.12 sec", "69.8%", "JPEG", "142.1 KB", "940 x 590 px", "Created: Not available | Stripped EXIF", "Editing app detected: Adobe Photoshop 24.0 (Windows)", "1842.10", "16.2", 2, "pan", 1, 0, "Suresh Kulkarni"),
-        (7, "sample_pan_recompressed.jpg", "Siddharth Rao", "19/06/1995", "Male", "PAN Card", "CYGPR2841K", "Plot 18, Road No. 12, Banjara Hills, Hyderabad, Telangana 500034", "Income Tax Department, Govt. of India", "Forensic", "Medium", 34, "Manual Review", 0, "17:16:10", "5.44 sec", "72.6%", "JPEG", "88.4 KB", "880 x 550 px", "Modified: 2026:11:17 11:40:12 · Re-compressed", "WhatsApp Image Export · Q74", "2110.50", "6.8", 1, "pan", 0, 1, "Venkat Rao"),
-        (6, "sample_dl_face_swapped.jpg", "Karan Malhotra", "08/01/1992", "Male", "Driving Licence", "MH02-2019004821", "701, Pali Hill View, Bandra West, Mumbai, Maharashtra 400050", "Motor Vehicles Dept, Maharashtra", "Forensic", "Medium", 49, "Manual Review", 0, "17:16:04", "6.18 sec", "78.9%", "JPEG", "154.0 KB", "980 x 610 px", "Modified: 2026:11:16 16:05:31 · Cropped frame", "Apple iPhone 14 · Cropped Capture", "2415.70", "7.4", 1, "dl", 0, 1, "Sanjay Malhotra"),
-        (5, "demo_aadhaar_edited.jpg", "Aarav Mehta", "15/08/1999", "Male", "Aadhaar Card", "4829  6104  9999", "B-404, Sea Breeze Apts, MG Road, Fort, Mumbai, Maharashtra 400001", "Unique Identification Authority of India (UIDAI)", "Forensic", "Medium", 28, "Manual Review", 0, "17:15:57", "6.56 sec", "61.4%", "JPEG", "130.4 KB", "920 x 580 px", "Created: Not available | Modified: 2026:11:18 14:22:09", "Editing app detected: Adobe Photoshop 24.0 (Windows)", "2664.22", "5.9", 0, "aadhaar", 0, 1, "Deepak Mehta"),
-        (4, "sample_aadhaar_glare.jpg", "Priya Nair", "29/11/1996", "Female", "Aadhaar Card", "7340  1182  6503", "House 19/412, Sahodara Rd, Vyttila, Kochi, Kerala 682019", "Unique Identification Authority of India (UIDAI)", "KYC", "Medium", 41, "Manual Review", 1, "15:42:19", "5.05 sec", "71.0%", "JPEG", "198.5 KB", "1000 x 625 px", "Captured: 2026:11:21 15:40:08", "Samsung Galaxy S24 · Flash Glare", "2190.10", "4.6", 1, "aadhaar", 0, 1, "Krishnan Nair"),
-        (3, "demo_pan_verified.png", "Ananya Verma", "04/03/1993", "Female", "PAN Card", "AKWPV7291D", "3/118, Vibhuti Khand, Gomti Nagar, Lucknow, Uttar Pradesh 226010", "Income Tax Department, Govt. of India", "KYC", "Low", 11, "Verified", 1, "14:18:02", "3.92 sec", "94.8%", "PNG", "215.3 KB", "1024 x 640 px", "Created: 2026:11:20 14:12:55 | Original Scan", "HP ScanJet Pro 2600 · 300 DPI", "3288.45", "2.1", 0, "pan", 0, 0, "Alok Verma"),
-        (2, "demo_dl_verified.png", "Arjun Deshmukh", "17/07/1990", "Male", "Driving Licence", "KA01-2021009384", "45, 4th Block, Koramangala, Bengaluru, Karnataka 560034", "Transport Department, Karnataka", "KYC", "Low", 14, "Verified", 2, "11:30:45", "4.40 sec", "92.1%", "PNG", "234.0 KB", "1024 x 640 px", "Created: 2026:11:19 11:28:10 | Original Capture", "Epson WorkForce DS-530 · Clean", "3105.60", "2.4", 0, "dl", 0, 0, "Prakash Deshmukh"),
-        (1, "demo_voter_clean.png", "Meera Iyer", "12/10/1997", "Female", "Voter ID", "TNK3920185", "12, Gandhi Nagar 2nd Main Rd, Adyar, Chennai, Tamil Nadu 600020", "Election Commission of India", "KYC", "Low", 9, "Verified", 2, "10:05:12", "3.78 sec", "95.2%", "PNG", "209.6 KB", "1024 x 640 px", "Created: 2026:11:18 10:01:33 | Original Scan", "Canon CanoScan LiDE 400 · Clean", "3340.12", "1.9", 0, "voter", 0, 0, "Subramanian Iyer"),
+        (10, "demo_aadhaar_clean.png", "Rohan Sharma", "22/04/1994", "Male", "Aadhaar Card", "5914 3028 7741", "Flat 302, Shanti Residency, Indiranagar, Bengaluru, Karnataka 560038", "Unique Identification Authority of India (UIDAI)", "KYC", "Low", 8, "Verified", 0, "17:20:38", "4.12 sec", "96.4%", "PNG", "128.5 KB", "920 x 580 px", "Created: 2026:11:20 09:14:22 | Original Capture", "Canon CanoScan LiDE 400 · 300 DPI", "3410.18", "1.8", 0, "aadhaar", 0, 0, "Rajesh Sharma"),
+        (9, "sample_voter_details_edited.jpg", "Vikram Patel", "11/09/1988", "Male", "Voter ID", "XLP4829104", "22, Gulmohar Park, Navrangpura, Ahmedabad 380009", "Election Commission of India", "Forensic", "High", 86, "Flagged", 0, "17:16:23", "6.84 sec", "74.2%", "JPEG", "60.2 KB", "920 x 580 px", "Created: Not available | Modified: 2026:11:19 19:08:44", "Editing app detected: GIMP 2.10.36 (Linux)", "1980.40", "14.6", 3, "voter", 1, 0, "Harish Patel"),
+        (8, "sample_pan_tampered.jpg", "Neha Kulkarni", "03/12/1991", "Female", "PAN Card", "BTPPK9412M", "14/2, Prabhat Lane, Kothrud, Pune, Maharashtra 411038", "Income Tax Department, Govt. of India", "Forensic", "High", 91, "Flagged", 0, "17:16:17", "7.12 sec", "69.8%", "JPEG", "61.2 KB", "920 x 580 px", "Created: Not available | Stripped EXIF", "Editing app detected: Adobe Photoshop 24.0 (Windows)", "1842.10", "16.2", 2, "pan", 1, 0, "Suresh Kulkarni"),
+        (7, "sample_pan_recompressed.jpg", "Siddharth Rao", "19/06/1995", "Male", "PAN Card", "CYGPR2841K", "Plot 18, Road No. 12, Banjara Hills, Hyderabad 500034", "Income Tax Department, Govt. of India", "Forensic", "Medium", 34, "Manual Review", 0, "17:16:10", "5.44 sec", "72.6%", "JPEG", "41.1 KB", "920 x 580 px", "Modified: 2026:11:17 11:40:12 · Re-compressed", "WhatsApp Image Export Q58", "2110.50", "6.8", 1, "pan", 0, 1, "Venkat Rao"),
+        (6, "sample_dl_face_swapped.jpg", "Rohan Kulkarni", "09/11/1994", "Male", "Driving Licence", "MH12 20180045192", "18 Paud Road, Kothrud, Pune, Maharashtra 411038", "Transport Department, Maharashtra", "Forensic", "Medium", 49, "Manual Review", 0, "17:16:04", "6.18 sec", "84.6%", "JPEG", "72.0 KB", "920 x 580 px", "Modified: 2026:11:16 16:05:31 · Cropped frame", "Apple iPhone 14 Cropped", "2415.70", "7.4", 1, "dl", 0, 1, "Suresh Kulkarni"),
+        (5, "demo_aadhaar_edited.jpg", "Aarav Mehta", "15/08/1999", "Male", "Aadhaar Card", "4829 6104 9999", "Flat 402, MG Road, Fort, Mumbai, Maharashtra 400001", "Unique Identification Authority of India (UIDAI)", "Forensic", "Medium", 30, "Manual Review", 0, "17:15:57", "3.60 sec", "69.8%", "JPEG", "74.6 KB", "920 x 580 px", "Created: Not available | Modified: 2026:11:18 14:22:09", "Editing app detected: Adobe Photoshop 24.0 (Windows)", "3082.14", "5.9", 0, "aadhaar", 0, 1, "Deepak Mehta"),
+        (4, "demo_driving_licence.png", "Rohan Kulkarni", "09/11/1994", "Male", "Driving Licence", "MH12 20180045192", "18 Paud Road, Kothrud, Pune, Maharashtra 411038", "Transport Department, Maharashtra", "KYC", "Low", 12, "Verified", 1, "15:42:19", "4.05 sec", "93.5%", "PNG", "127.0 KB", "920 x 580 px", "Captured: 2026:11:21 15:40:08", "Epson WorkForce DS-530 · Clean", "3190.10", "2.1", 0, "dl", 0, 0, "Suresh Kulkarni"),
+        (3, "demo_pan_card.png", "Ananya Verma", "04/03/1993", "Female", "PAN Card", "AKWPV7291D", "3/118, Vibhuti Khand, Gomti Nagar, Lucknow, UP 226010", "Income Tax Department, Govt. of India", "KYC", "Low", 11, "Verified", 1, "14:18:02", "3.92 sec", "94.8%", "PNG", "117.3 KB", "920 x 580 px", "Created: 2026:11:20 14:12:55 | Original Scan", "HP ScanJet Pro 2600 · 300 DPI", "3288.45", "2.1", 0, "pan", 0, 0, "Alok Verma"),
+        (2, "demo_aadhaar_clean.png", "Rohan Sharma", "22/04/1994", "Male", "Aadhaar Card", "5914 3028 7741", "Flat 302, Shanti Residency, Indiranagar, Bengaluru, Karnataka 560038", "Unique Identification Authority of India (UIDAI)", "KYC", "Low", 9, "Verified", 2, "11:30:45", "3.85 sec", "96.4%", "PNG", "128.5 KB", "920 x 580 px", "Created: 2026:11:19 11:28:10 | Original Capture", "Canon CanoScan LiDE 400 · Clean", "3345.60", "1.9", 0, "aadhaar", 0, 0, "Rajesh Sharma"),
+        (1, "demo_voter_clean.png", "Meera Iyer", "12/10/1997", "Female", "Voter ID", "TNK3920185", "12, Gandhi Nagar, Adyar, Chennai, TN 600020", "Election Commission of India", "KYC", "Low", 9, "Verified", 2, "10:05:12", "3.78 sec", "95.2%", "PNG", "117.4 KB", "920 x 580 px", "Created: 2026:11:18 10:01:33 | Original Scan", "Canon CanoScan LiDE 400 · Clean", "3340.12", "1.9", 0, "voter", 0, 0, "Subramanian Iyer"),
     ]
 
     for row in seed_rows:
@@ -108,31 +158,37 @@ def _seed_demo_records(conn: sqlite3.Connection) -> None:
         kind = row[25]
         if kind == "aadhaar":
             raw_text = (
-                f"GOVERNMENT OF INDIA\nUNIQUE IDENTIFICATION AUTHORITY OF INDIA\n"
+                f"GOVERNMENT OF INDIA (DEMO SPECIMEN)\nUNIQUE IDENTIFICATION AUTHORITY OF INDIA\n"
                 f"Name: {row[2]}\nDOB: {row[3]}\nGender: {row[4]}\n"
-                f"Address: {row[7]}\n{row[6]}\nMera Aadhaar, Meri Pehchaan"
+                f"Address: {row[7]}\n{row[6]}"
             )
         elif kind == "pan":
             raw_text = (
-                f"INCOME TAX DEPARTMENT · GOVT. OF INDIA\nPermanent Account Number Card\n"
+                f"INCOME TAX DEPARTMENT (DEMO SPECIMEN)\nPermanent Account Number Card\n"
                 f"Permanent Account Number: {row[6]}\nName: {row[2]}\n"
-                f"Father's Name: {father_name}\nDate of Birth: {row[3]}"
+                f"Father Name: {father_name}\nDate of Birth: {row[3]}"
             )
         elif kind == "voter":
             raw_text = (
-                f"ELECTION COMMISSION OF INDIA\nElector Photo Identity Card\n"
-                f"EPIC No: {row[6]}\nElector's Name: {row[2]}\n"
-                f"Father's Name: {father_name}\nGender: {row[4]} | DOB: {row[3]}\nAddress: {row[7]}"
+                f"ELECTION COMMISSION OF INDIA (DEMO)\nElector Photo Identity Card\n"
+                f"EPIC No: {row[6]}\nElector Name: {row[2]}\n"
+                f"Father Name: {father_name}\nGender: {row[4]} | DOB: {row[3]}\nAddress: {row[7]}"
             )
         else:
             raw_text = (
-                f"INDIAN UNION DRIVING LICENCE\n{row[8]}\n"
-                f"DL No: {row[6]}\nName: {row[2]}\nS/D/W of: {father_name}\n"
-                f"DOB: {row[3]} | Class: MCWG, LMV\nAddress: {row[7]}"
+                f"DRIVING LICENCE — MAHARASHTRA (DEMO SPECIMEN)\n"
+                f"DL No: {row[6]}\nName: {row[2]}\nS/O: {father_name}\n"
+                f"DOB: {row[3]} | Gender: {row[4]}\nAddress: {row[7]}\nClass: MCWG, LMV"
             )
         summary = (
             f"Combined check scored {score}/100. "
-            + ("Critical tampering signals detected across text/metadata layers." if risk_level == "High" else "Review highlighted areas and file details carefully." if risk_level == "Medium" else "Passed all automated document authenticity checks cleanly.")
+            + (
+                "Critical tampering signals detected across text/metadata layers."
+                if risk_level == "High"
+                else "Review highlighted areas and file details carefully."
+                if risk_level == "Medium"
+                else "Passed all automated document authenticity checks cleanly."
+            )
         )
         next_step = (
             "Escalate for manual rejection or original physical ID verification."
@@ -142,7 +198,11 @@ def _seed_demo_records(conn: sqlite3.Connection) -> None:
             else "Cleared for onboarding approval."
         )
         warnings = [] if risk_level == "Low" else [{"level": risk_level, "title": "Forensic inspection note", "detail": summary}]
-        recs = [next_step]
+        recs = [
+            next_step,
+            "Compare the photo on the ID with the person or a trusted reference photo.",
+            "If the card has a QR code, test it on the QR Verification page to see if encoded data matches printed text.",
+        ]
         checks = [
             {"label": "Upload & Preprocessing", "passed": True, "statusLabel": "Completed", "detail": "Frame decoded"},
             {"label": "OCR Extraction", "passed": True, "statusLabel": "Completed", "detail": f"Clarity {row[16]}"},
@@ -151,9 +211,14 @@ def _seed_demo_records(conn: sqlite3.Connection) -> None:
             {"label": "Preliminary Portrait Forensics", "passed": risk_level == "Low", "statusLabel": "Completed" if risk_level == "Low" else "Partial", "detail": "1 face photo detected"},
             {"label": "Metadata Forensics", "passed": risk_level != "High", "statusLabel": "Flagged" if risk_level == "High" else "Completed", "detail": row[21]},
         ]
+        demo_img_url = DEMO_IMAGE_PATH_MAP.get(row[1], "")
+        extra = {
+            "previewUrl": demo_img_url,
+            "customImageUrl": demo_img_url,
+        }
         conn.execute(
             """
-            INSERT INTO verification_reports VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            INSERT INTO verification_reports VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 rep_id, row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8],
@@ -166,6 +231,7 @@ def _seed_demo_records(conn: sqlite3.Connection) -> None:
                 json.dumps(warnings),
                 json.dumps(recs),
                 json.dumps(checks),
+                json.dumps(extra),
             ),
         )
 
@@ -180,6 +246,12 @@ def list_reports(risk_filter: Optional[str] = None, query: Optional[str] = None)
     for r in rows:
         dt = now - timedelta(days=int(r["days_ago"]))
         dynamic_id = f"VRX-{dt.strftime('%Y%m%d')}-{int(r['sequence']):03d}" if int(r["sequence"]) <= 10 else r["id"]
+        extra = {}
+        try:
+            extra = json.loads(r["extra_json"] or "{}")
+        except Exception:
+            extra = {}
+        demo_url = DEMO_IMAGE_PATH_MAP.get(r["document_name"], "")
         item = {
             "id": dynamic_id,
             "sequence": r["sequence"],
@@ -218,6 +290,13 @@ def list_reports(risk_filter: Optional[str] = None, query: Optional[str] = None)
             "warnings": json.loads(r["warnings_json"]),
             "recommendations": json.loads(r["recommendations_json"]),
             "checks": json.loads(r["checks_json"]),
+            "customImageUrl": extra.get("customImageUrl") or demo_url,
+            "previewUrl": extra.get("previewUrl") or demo_url,
+            "heatmapUrl": extra.get("heatmapUrl", ""),
+            "contrastUrl": extra.get("contrastUrl", ""),
+            "areasUrl": extra.get("areasUrl", ""),
+            "qrResult": extra.get("qrResult"),
+            "portraitResult": extra.get("portraitResult"),
         }
         if risk_filter and risk_filter != "All" and item["riskLevel"] != risk_filter:
             continue
@@ -231,10 +310,19 @@ def list_reports(risk_filter: Optional[str] = None, query: Optional[str] = None)
 
 def save_report(record: Dict[str, object]) -> Dict[str, object]:
     ensure_directories_and_db()
+    extra = {
+        "customImageUrl": record.get("customImageUrl", ""),
+        "previewUrl": record.get("previewUrl", ""),
+        "heatmapUrl": record.get("heatmapUrl", ""),
+        "contrastUrl": record.get("contrastUrl", ""),
+        "areasUrl": record.get("areasUrl", ""),
+        "qrResult": record.get("qrResult"),
+        "portraitResult": record.get("portraitResult"),
+    }
     with get_connection() as conn:
         conn.execute(
             """
-            INSERT OR REPLACE INTO verification_reports VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            INSERT OR REPLACE INTO verification_reports VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 record["id"], record["sequence"], record["documentName"], record["subjectName"],
@@ -249,7 +337,58 @@ def save_report(record: Dict[str, object]) -> Dict[str, object]:
                 json.dumps(record.get("warnings", [])),
                 json.dumps(record.get("recommendations", [])),
                 json.dumps(record.get("checks", [])),
+                json.dumps(extra),
             ),
         )
         conn.commit()
     return record
+
+
+
+def save_comparison(result: Dict[str, object]) -> Dict[str, object]:
+    ensure_directories_and_db()
+    created_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    result["created_at"] = created_at
+    portrait = result.get("portrait") or {}
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO document_comparisons VALUES (?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                str(result["id"]),
+                str(result["doc1"]["name"]),
+                str(result["doc2"]["name"]),
+                int(result["overall_score"]),
+                float(result["text_match_pct"]),
+                float(result["visual_match_pct"]),
+                portrait.get("similarity_pct"),
+                str(result["status_label"]),
+                json.dumps(result),
+                created_at,
+            ),
+        )
+        conn.commit()
+    return result
+
+
+def list_comparisons() -> List[Dict[str, object]]:
+    ensure_directories_and_db()
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM document_comparisons ORDER BY created_at DESC").fetchall()
+    out = []
+    for r in rows:
+        payload = json.loads(r["payload_json"])
+        out.append(payload)
+    return out
+
+
+def get_comparison(cmp_id: str) -> Optional[Dict[str, object]]:
+    return next((c for c in list_comparisons() if c["id"] == cmp_id), None)
+
+
+def get_dashboard_counts() -> Dict[str, int]:
+    ensure_directories_and_db()
+    with get_connection() as conn:
+        cmp_count = conn.execute("SELECT COUNT(*) FROM document_comparisons").fetchone()[0]
+    return {"qrChecks": 0, "comparisons": int(cmp_count)}

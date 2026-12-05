@@ -17,7 +17,6 @@
     bindActions();
     renderDemoStrip();
 
-    // Check if opened directly from KYC's "Check Forensic Analysis" button
     const params = new URLSearchParams(window.location.search);
     const pendingRaw = sessionStorage.getItem('veridex_pending_forensic');
     if (params.get('run') === '1' && pendingRaw) {
@@ -29,48 +28,11 @@
           openAnalysisResultView();
           return;
         }
-        if (pending.kind === 'demo') {
-          let match = demoCases.find((d) => d.documentName === pending.fileName);
-          if (!match) {
-            try {
-              const allReports = await window.VERIDEX.fetchReports();
-              match = allReports.find((d) => d.documentName === pending.fileName);
-            } catch (fetchErr) {
-              console.error('Failed to search all reports for KYC demo:', fetchErr);
-            }
-          }
-          if (!match) {
-            match =
-              demoCases.find((d) =>
-                pending.fileName.includes('tampered')
-                  ? d.riskLevel === 'High'
-                  : pending.fileName.includes('edited')
-                    ? d.riskLevel === 'Medium'
-                    : d.riskLevel === 'Low',
-              ) || demoCases[0];
-          }
+        if (pending.kind === 'demo' && pending.fileName) {
+          const match = demoCases.find((d) => d.documentName === pending.fileName) || demoCases[0];
           if (match) {
-            const kyc = pending.kycData || {};
-            const merged = Object.assign({}, match, {
-              documentName: kyc.fileName || match.documentName,
-              subjectName: kyc.subjectName || match.subjectName,
-              dob: kyc.dob || match.dob,
-              gender: kyc.gender || match.gender,
-              address: kyc.address || match.address,
-              documentType: kyc.documentType || match.documentType,
-              documentNumber: kyc.documentNumber || match.documentNumber,
-              issuingAuthority: kyc.issuingAuthority || match.issuingAuthority,
-              riskLevel: kyc.riskLevel || match.riskLevel,
-              riskScore: kyc.riskScore != null ? kyc.riskScore : match.riskScore,
-              status: kyc.status || match.status,
-              clarityPct: kyc.clarityPct || match.clarityPct,
-              templateKind: kyc.templateKind || match.templateKind,
-              tampered: kyc.tampered != null ? kyc.tampered : match.tampered,
-              glareWarning: kyc.glareWarning != null ? kyc.glareWarning : match.glareWarning,
-              summary: kyc.summary || match.summary,
-            });
-            selectedInput = { kind: 'demo', record: merged };
-            activeRecord = merged;
+            selectedInput = { kind: 'demo', record: match };
+            activeRecord = match;
             openAnalysisResultView();
             return;
           }
@@ -80,7 +42,6 @@
       }
     }
 
-    // Default initial state: Add Document first page with demo options below
     showAddDocumentStage();
   }
 
@@ -106,9 +67,7 @@
       dropzone.classList.add('dragging');
     });
 
-    dropzone.addEventListener('dragleave', () => {
-      dropzone.classList.remove('dragging');
-    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragging'));
 
     dropzone.addEventListener('drop', (e) => {
       e.preventDefault();
@@ -196,7 +155,7 @@
       loadedEl.classList.add('hidden');
       clearBtn.classList.add('hidden');
       runBtn.disabled = true;
-      hintEl.textContent = 'Add a document or select one of the 3 demo options below';
+      hintEl.textContent = 'Add a document or select one of the demo options below';
       return;
     }
 
@@ -227,23 +186,45 @@
   async function handleRunForensicAnalysis() {
     if (!selectedInput) return;
     const runBtn = document.getElementById('forensicRunBtn');
+    const loadingBar = document.getElementById('forensicLoadingBar');
     runBtn.disabled = true;
     runBtn.textContent = 'Analyzing…';
+    loadingBar.classList.remove('hidden');
 
-    if (selectedInput.kind === 'demo') {
-      await new Promise((r) => setTimeout(r, 260));
-      activeRecord = selectedInput.record;
-    } else {
-      const formData = new FormData();
-      formData.append('document', selectedInput.file);
-      const resp = await fetch('/api/forensic/analyze', { method: 'POST', body: formData });
-      const analyzed = await resp.json();
-      analyzed.customImageUrl = selectedInput.previewUrl;
-      activeRecord = analyzed;
+    try {
+      if (selectedInput.kind === 'demo') {
+        const resp = await fetch('/api/forensic/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ demo_file: selectedInput.record.documentName }),
+        });
+        if (resp.ok) {
+          activeRecord = await resp.json();
+        } else {
+          activeRecord = selectedInput.record;
+        }
+      } else {
+        const formData = new FormData();
+        formData.append('document', selectedInput.file);
+        const resp = await fetch('/api/forensic/analyze', { method: 'POST', body: formData });
+        const analyzed = await resp.json();
+        if (!analyzed.customImageUrl && selectedInput.previewUrl) {
+          analyzed.customImageUrl = selectedInput.previewUrl;
+        }
+        activeRecord = analyzed;
+      }
+      openAnalysisResultView();
+    } catch (err) {
+      console.error('Analysis failed:', err);
+      if (selectedInput.kind === 'demo') {
+        activeRecord = selectedInput.record;
+        openAnalysisResultView();
+      }
+    } finally {
+      loadingBar.classList.add('hidden');
+      runBtn.disabled = false;
+      runBtn.textContent = 'Check Forensic Analysis';
     }
-
-    runBtn.textContent = 'Check Forensic Analysis';
-    openAnalysisResultView();
   }
 
   function showAddDocumentStage() {
@@ -362,7 +343,7 @@
           </div>
         </div>
 
-        <div class="vx-subbox" style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;">
+        <div class="vx-subbox" style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;flex-wrap:wrap;">
           <span style="color:#94a3b8;">Text read by computer — always confirm with the real ID.</span>
           <button type="button" id="openRawTextBtn" class="btn-secondary" style="padding:5px 10px;">Raw Text →</button>
         </div>
@@ -427,9 +408,9 @@
         ${V.buildMetadataChartsHtml(r)}
 
         <div class="kv-list">
-          <div class="kv-row"><span class="kv-key">Picture Size &amp; Weight</span><span class="kv-val mono">${V.escapeHtml(r.dimensions)} · ${V.escapeHtml(r.fileSizeLabel)}</span></div>
-          <div class="kv-row"><span class="kv-key">Saved Dates in File</span><span class="kv-val mono">${V.escapeHtml(r.exifModified)}</span></div>
-          <div class="kv-row"><span class="kv-key">Camera or App Used</span><span class="kv-val">${V.escapeHtml(r.appDevice)}</span></div>
+          <div class="kv-row"><span class="kv-key">Size &amp; Shape</span><span class="kv-val mono">${V.escapeHtml(r.dimensions)} · ${V.escapeHtml(r.fileSizeLabel)}</span></div>
+          <div class="kv-row"><span class="kv-key">Dates in File</span><span class="kv-val mono">${V.escapeHtml(r.exifModified)}</span></div>
+          <div class="kv-row"><span class="kv-key">App / Device</span><span class="kv-val">${V.escapeHtml(r.appDevice)}</span></div>
         </div>
 
         <p style="font-size:12px;font-weight:600;color:#19d3ff;margin:14px 0 6px;">Key Warnings</p>
